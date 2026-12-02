@@ -36,11 +36,10 @@ export function looksLikeErrorPage(text: string) {
 async function request(path: string, init: RequestInit = {}) {
   const session = process.env.SESSION_TOKEN
   if (!session) sessionHelp('SESSION_TOKEN is missing from .env')
-  const response = await fetch(`${BASE}${path}`, {
-    ...init,
-    redirect: 'manual',
-    headers: { ...init.headers, cookie: `session=${session}`, 'user-agent': USER_AGENT },
-  })
+  const headers = new Headers(init.headers)
+  headers.set('cookie', `session=${session}`)
+  headers.set('user-agent', USER_AGENT)
+  const response = await fetch(`${BASE}${path}`, { ...init, redirect: 'manual', headers })
   const body = await response.text()
   // An expired/invalid cookie gets 500 (or 400 "Puzzle inputs differ by user. Please log in")
   // on authenticated endpoints, or a redirect to the login page.

@@ -1,4 +1,4 @@
-import { parseNumber, result, splitLines, sum } from '../../shared/utils'
+import { parseNumber, result, splitLines } from '../../shared/utils'
 
 export const solver: Solver = (inputStr) => {
   const numbers = splitLines(inputStr).map(parseNumber)
