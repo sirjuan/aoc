@@ -1,0 +1,44 @@
+{
+  "name": "aoc-runner",
+  "displayName": "AoC Runner",
+  "description": "Test Explorer, CodeLens and unlock countdown for this Advent of Code repo's run.ts",
+  "version": "0.1.0",
+  "publisher": "local",
+  "private": true,
+  "license": "MIT",
+  "engines": { "vscode": "^1.100.0" },
+  "categories": ["Testing"],
+  "main": "./out/extension.js",
+  "activationEvents": ["workspaceContains:run.ts"],
+  "contributes": {
+    "commands": [
+      { "command": "aoc.run", "title": "AoC: Run on actual input" },
+      { "command": "aoc.examples", "title": "AoC: Run examples" },
+      { "command": "aoc.watch", "title": "AoC: Watch" },
+      { "command": "aoc.submit", "title": "AoC: Submit next part" },
+      { "command": "aoc.open", "title": "AoC: Open puzzle in browser" },
+      { "command": "aoc.today", "title": "AoC: Open today's puzzle (fetch if needed)" }
+    ],
+    "configuration": {
+      "title": "AoC Runner",
+      "properties": {
+        "aoc.nodePath": {
+          "type": "string",
+          "default": "",
+          "description": "Node binary for test runs. Empty = resolve from your login shell (nvm-friendly)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "package": "npm run build && vsce package --allow-missing-repository --skip-license -o aoc-runner.vsix",
+    "install-local": "npm run package && code --install-extension aoc-runner.vsix --force"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.100.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.7.2"
+  }
+}

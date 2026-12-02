@@ -144,7 +144,8 @@ export function result<T extends number | string>(part: number, value: T, expect
   results[part] = value
   if (expected == null || value === expected) {
     console.log(`\nPart ${part}`.green, value, '\n')
-    toClipboard(value)
+    // Only real answers are worth pasting; example runs would clobber them.
+    if (!isExample) toClipboard(value)
   } else {
     console.error('Incorrect!'.bgRed, 'Expected', expected, 'but got', value)
     if (typeof expected === 'number' && typeof value === 'number') {

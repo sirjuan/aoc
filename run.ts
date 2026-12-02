@@ -68,6 +68,7 @@ async function run() {
       describe: 'Part to submit / examples to run, 0 = all (default: next unsolved)',
     })
     .option('force', { type: 'boolean', describe: 'Submit even if the answer looks bogus (0, known wrong)' })
+    .option('files', { type: 'string', describe: 'report: comma-separated input files to run (default: all)' })
     .parse()
 
   // Positionals: a number is the day, `submit`/`open` are actions, anything else is the input suffix.
@@ -77,11 +78,12 @@ async function run() {
   const isSubmit = words.includes('submit')
   const isOpen = words.includes('open')
   const isAllExamples = words.includes('examples')
+  const isReport = words.includes('report')
   if (words.includes('help')) {
     yargs(hideBin(process.argv)).showHelp()
     return
   }
-  const command = words.find((w) => !['submit', 'open', 'examples'].includes(w)) ?? ''
+  const command = words.find((w) => !['submit', 'open', 'examples', 'report'].includes(w)) ?? ''
 
   const today = helsinkiDate()
   const year = args.year ?? (today.month === 12 ? today.year : today.year - 1)
@@ -136,6 +138,10 @@ async function run() {
 
   if (isAllExamples) {
     await runAllExamples(dir, year, day, args.part)
+    return
+  }
+  if (isReport) {
+    await report(dir, args.files?.split(',').filter(Boolean))
     return
   }
 
@@ -255,41 +261,87 @@ async function runAllExamples(dir: string, year: number, day: number, partArg: n
 
   let failed = 0
   for (const file of files) {
-    for (const key of Object.keys(results)) delete results[Number(key)]
-    const output: string[] = []
-    const original = { log: console.log, error: console.error }
-    console.log = console.error = (...parts: unknown[]) => output.push(...format(...parts).split('\n'))
-    const started = performance.now()
-    let error: unknown = null
-    try {
-      runSolvers(solverModule, readIfExists(path.join(dir, file))!, true, false)
-    } catch (e) {
-      error = e
-    } finally {
-      Object.assign(console, original)
-    }
-    const ms = (performance.now() - started).toFixed(1)
-
-    const parts = shownParts(file)
-    const verdicts = (parts ?? Object.keys(results)).map((p) =>
-      results[Number(p)] == null
-        ? { part: p, mark: '…', detail: `no result(${p}, …) yet` }
-        : { part: p, ...verdict(store, file, p, String(results[Number(p)])) },
-    )
-    const bad = error != null || verdicts.some((v) => v.mark === '✖')
-    const pending = !bad && verdicts.some((v) => v.mark === '…')
-    if (bad) failed++
-    const summary = verdicts.map((v) => `P${v.part} ${v.mark} ${v.detail}`).join('   ')
-    console.log(
-      `${bad ? '✖' : pending ? '…' : '✔'} ${file.padEnd(width)}  ${summary || '(no result() calls)'}  ${ms}ms`,
-    )
-    if (bad) {
-      output.forEach((line) => console.log(`    │ ${line}`))
-      if (error) console.log(`    │ ${error instanceof Error ? error.stack : error}`)
+    const r = evaluateFile(dir, solverModule, store, file, shownParts(file))
+    if (r.status === 'failed') failed++
+    const summary = r.parts.map((v) => `P${v.part} ${v.mark} ${v.detail}`).join('   ')
+    const mark = r.status === 'failed' ? '✖' : r.status === 'pending' ? '…' : '✔'
+    console.log(`${mark} ${file.padEnd(width)}  ${summary || '(no result() calls)'}  ${r.ms.toFixed(1)}ms`)
+    if (r.status === 'failed') {
+      r.output.forEach((line) => console.log(`    │ ${line}`))
+      if (r.error) console.log(`    │ ${r.error}`)
     }
   }
   console.log(failed ? `${failed}/${files.length} examples failed` : `No failures in ${files.length} examples`)
   if (failed) process.exitCode = 1
+}
+
+interface FileReport {
+  file: string
+  status: 'passed' | 'failed' | 'pending'
+  ms: number
+  error: string | null
+  output: string[]
+  parts: { part: string; mark: string; detail: string; actual: string | null; expected: string | null }[]
+}
+
+/** Runs the solvers on one input file with console output captured. `parts` null = every reported part. */
+function evaluateFile(
+  dir: string,
+  solverModule: unknown,
+  store: AnswerStore,
+  file: string,
+  parts: string[] | null,
+): FileReport {
+  const isExampleFile = file !== 'input.txt'
+  for (const key of Object.keys(results)) delete results[Number(key)]
+  const output: string[] = []
+  const original = { log: console.log, error: console.error }
+  console.log = console.error = (...args: unknown[]) => output.push(...format(...args).split('\n'))
+  const started = performance.now()
+  let error: string | null = null
+  try {
+    runSolvers(solverModule, readIfExists(path.join(dir, file)) ?? '', isExampleFile, false)
+  } catch (e) {
+    error = e instanceof Error ? (e.stack ?? e.message) : String(e)
+  } finally {
+    Object.assign(console, original)
+  }
+  const ms = performance.now() - started
+
+  const verdicts = (parts ?? Object.keys(results)).map((p) => {
+    const value = results[Number(p)]
+    const expected = isExampleFile ? (store.examples[file]?.[p] ?? null) : (store.correct[p] ?? null)
+    if (value == null) return { part: p, mark: '…', detail: `no result(${p}, …) yet`, actual: null, expected }
+    return { part: p, ...verdict(store, isExampleFile ? file : null, p, String(value)), actual: String(value), expected }
+  })
+  const failed = error != null || verdicts.some((v) => v.mark === '✖')
+  const pending = verdicts.length === 0 || verdicts.some((v) => v.mark === '…')
+  return { file, status: failed ? 'failed' : pending ? 'pending' : 'passed', ms, error, output, parts: verdicts }
+}
+
+/**
+ * Machine-readable run for editor integrations: input.txt (if present) and every example, each with
+ * the parts it has expectations for. Printed as one line prefixed with @@AOC_REPORT@@.
+ */
+async function report(dir: string, only: string[] | undefined) {
+  const store = loadStore(dir)
+  const candidates = [
+    ...(readIfExists(path.join(dir, 'input.txt'))?.trim() ? ['input.txt'] : []),
+    ...exampleFiles(dir).filter((f) => readIfExists(path.join(dir, f))?.trim()),
+  ]
+  const files = only ? candidates.filter((f) => only.includes(f)) : candidates
+  const solverModule = await import(relativePath(dir, 'solver.ts'))
+  const reports: FileReport[] = []
+  // input.txt first: setExample() is global and one-way.
+  for (const file of files) {
+    if (file !== 'input.txt') setExample()
+    const expected = file === 'input.txt' ? Object.keys(store.correct) : Object.keys(store.examples[file] ?? {})
+    reports.push(evaluateFile(dir, solverModule, store, file, null))
+    // Keep only parts with expectations when there are any, so part-1 examples don't show part-2 noise.
+    const last = reports[reports.length - 1]
+    if (file !== 'input.txt' && expected.length) last.parts = last.parts.filter((p) => expected.includes(p.part))
+  }
+  process.stdout.write(`@@AOC_REPORT@@${JSON.stringify({ dir, files: reports })}\n`)
 }
 
 async function submit(dir: string, year: number, day: number, partArg: number | undefined, force: boolean) {
