@@ -137,7 +137,11 @@ export function toClipboard(data: any) {
   proc.stdin.end()
 }
 
+/** Latest value passed to result() per part; run.ts reads it for `aoc submit` and answer checks. */
+export const results: Record<number, string | number> = {}
+
 export function result<T extends number | string>(part: number, value: T, expected?: T) {
+  results[part] = value
   if (expected == null || value === expected) {
     console.log(`\nPart ${part}`.green, value, '\n')
     toClipboard(value)

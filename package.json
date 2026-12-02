@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node --no-warnings --max-old-space-size=4096 --stack-size=2000 --loader ts-node/esm/transpile-only --experimental-specifier-resolution=node run.ts"
+    "start": "node --no-warnings --max-old-space-size=4096 --stack-size=2000 --loader ts-node/esm/transpile-only --experimental-specifier-resolution=node run.ts",
+    "lint": "oxlint",
+    "format": "oxfmt"
   },
   "author": "Juha Pekkarinen",
   "license": "MIT",
@@ -27,5 +29,10 @@
     "uuid": "^9.0.0",
     "yargs": "^17.7.2",
     "z3-solver": "^4.15.4"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.44.0",
+    "oxlint": "^1.79.0",
+    "oxlint-tsgolint": "^7.0.2009"
   }
 }
