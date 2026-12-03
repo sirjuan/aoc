@@ -410,6 +410,8 @@ function watch(dir: string, initialMode: string, initialPart: number | undefined
   let child: ChildProcess | null = null
   let timer: NodeJS.Timeout | undefined
   let confirmingSubmit = false
+  let digits = ''
+  let digitTimer: NodeJS.Timeout | undefined
   const interactive = process.stdin.isTTY
 
   const partLabel = () => (part == null ? 'current part' : part === 0 ? 'both parts' : `part ${part}`)
@@ -418,7 +420,7 @@ function watch(dir: string, initialMode: string, initialPart: number | undefined
   const footer = () =>
     console.log(
       `\n👀 ${modeLabel(mode)} — ` +
-        (interactive ? '[a]ctual  [e]xamples  [p]art  [1-9] one example  [r]erun  [s]ubmit  [q]uit' : 'ctrl-c to quit'),
+        (interactive ? '[a]ctual  [e]xamples  [p]art  [1-99] one example  [r]erun  [s]ubmit  [q]uit' : 'ctrl-c to quit'),
     )
 
   const start = (extraWords: string[] = []) => {
@@ -464,7 +466,19 @@ function watch(dir: string, initialMode: string, initialPart: number | undefined
         // current part → 1 → 2 → both → current part
         part = part == null ? 1 : part === 1 ? 2 : part === 2 ? 0 : undefined
         mode = 'examples'
-      } else if (/^[1-9]$/.test(key)) mode = key === '1' ? 'example' : `example${key}`
+      } else if (/^[0-9]$/.test(key)) {
+        // Collect digits briefly so two-digit examples (e.g. 11) can be typed.
+        digits += key
+        clearTimeout(digitTimer)
+        digitTimer = setTimeout(() => {
+          const n = Number(digits)
+          digits = ''
+          if (n < 1) return
+          mode = n === 1 ? 'example' : `example${n}`
+          start()
+        }, 400)
+        return
+      }
       else if (key === 's') {
         confirmingSubmit = true
         console.log('\nSubmit the next unsolved part using the actual input? [y/N]')

@@ -6,10 +6,12 @@
     "esModuleInterop": true,
     "types": [
       "node"
-    ]
+    ],
+    "strict": true
   },
   "exclude": [
     "node_modules",
-    "vscode-aoc"
+    "vscode-aoc",
+    "template"
   ]
 }

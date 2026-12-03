@@ -16,6 +16,7 @@
       { "command": "aoc.examples", "title": "AoC: Run examples" },
       { "command": "aoc.watch", "title": "AoC: Watch" },
       { "command": "aoc.submit", "title": "AoC: Submit next part" },
+      { "command": "aoc.refresh", "title": "AoC: Re-fetch puzzle text and examples" },
       { "command": "aoc.open", "title": "AoC: Open puzzle in browser" },
       { "command": "aoc.today", "title": "AoC: Open today's puzzle (fetch if needed)" }
     ],

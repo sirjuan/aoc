@@ -31,6 +31,7 @@
     "z3-solver": "^4.15.4"
   },
   "devDependencies": {
+    "@types/yargs": "^17.0.35",
     "oxfmt": "^0.44.0",
     "oxlint": "^1.79.0",
     "oxlint-tsgolint": "^7.0.2009"

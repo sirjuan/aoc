@@ -43,7 +43,15 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerCodeLensProvider({ pattern: SOLVER_GLOB }, new SolverLenses()),
     ...createTestController(),
     ...createCountdown(),
+    ...refreshInstructionsPreview(),
   )
+}
+
+/** The markdown preview misses rewrites made by run.ts, so nudge it whenever instructions.md changes. */
+function refreshInstructionsPreview(): vscode.Disposable[] {
+  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**/instructions.md'))
+  const refresh = () => vscode.commands.executeCommand('markdown.preview.refresh')
+  return [watcher, watcher.onDidChange(refresh), watcher.onDidCreate(refresh)]
 }
 
 export function deactivate() {}
@@ -120,6 +128,10 @@ function registerCommands(): vscode.Disposable[] {
       withDay((d) => aoc(d, '--watch')),
     ),
     vscode.commands.registerCommand(
+      'aoc.refresh',
+      withDay((d) => aoc(d, '--fetch', 'examples')),
+    ),
+    vscode.commands.registerCommand(
       'aoc.open',
       withDay((d) => aoc(d, 'open')),
     ),
@@ -165,6 +177,7 @@ class SolverLenses implements vscode.CodeLensProvider {
       lens('▶ Examples', 'aoc.examples'),
       lens('👀 Watch', 'aoc.watch'),
       lens('⬆ Submit', 'aoc.submit'),
+      lens('⟳ Refresh', 'aoc.refresh'),
       lens('📖 Puzzle', 'aoc.open'),
     ]
   }

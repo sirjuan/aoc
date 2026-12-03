@@ -190,7 +190,7 @@ export function memo<Args extends unknown[], Result>(func: (...args: Args) => Re
 }
 
 export function transposeArray(array: string[][]) {
-  var newArray = []
+  var newArray: string[][] = []
   const arrayLength = array[0].length
 
   for (var i = 0; i < array.length; i++) {
@@ -408,6 +408,8 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
   }
 }
 
+export type GridMap<T> = ReturnType<typeof parseMap<T>>
+
 export function concatenateNumbers(a: number, b: number): number {
   let multiplier = 1
   while (multiplier <= b) {
@@ -427,15 +429,16 @@ export function setExample() {
 }
 
 export function memoize<Params extends any[], Output extends any>(fn: (...args: Params) => Output) {
-  const cache = {}
+  // A Map, so cached falsy results (0, '', false) count as hits too.
+  const cache = new Map<string, Output>()
   return function (...args: Params): Output {
     const stringifiedArgs = JSON.stringify(args)
-    if (cache[stringifiedArgs]) {
-      return cache[stringifiedArgs]
+    if (cache.has(stringifiedArgs)) {
+      return cache.get(stringifiedArgs)!
     }
 
     const result = fn(...args)
-    cache[stringifiedArgs] = result
+    cache.set(stringifiedArgs, result)
 
     return result
   }
