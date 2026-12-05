@@ -132,7 +132,9 @@ async function run() {
       fetchedNow = true
     }
   }
-  if (fetchedNow || isSubmit) {
+  const missingInstructions =
+    isValidInput(readIfExists(realInputPath)) && !readIfExists(path.join(dir, 'instructions.md'))?.trim()
+  if (fetchedNow || isSubmit || missingInstructions) {
     await syncPuzzlePage(dir, year, day)
   }
 
