@@ -1,12 +1,11 @@
-import { parseNumber, parseNumberFromStr, parseNumbersFromStr, result, sum } from '../../shared/utils'
+import { parseNumber, parseNumberFromStr, result, sum } from '../../shared/utils'
 
 export const solver: Solver = (inputStr) => {
   const instructions = inputStr.split(' ')
 
   let results = new Set(['0'])
 
-  const rounds = 3
-  for (let i = 0; i < rounds; i++) {
+  for (let i = 0; i < 3; i++) {
     Array.from(results).forEach((val) => {
       instructions.forEach((instr) => {
         const processed = processInstruction(instr, val)
@@ -46,33 +45,33 @@ export const solver2: Solver = (inputStr) => {
   result(2, sum(...Array.from(results).map(parseNumber)))
 }
 
-function processInstruction(instruction: string, value: string): string {
-  if (instruction === 'bksp') {
+function processInstruction(instr: string, value: string): string {
+  if (instr === 'bksp') {
     return value.length <= 1 ? '0' : value.slice(0, -1)
   }
 
-  const numbervalue = parseNumber(value)
+  const numValue = parseNumber(value)
 
-  if (instruction === 'oct') {
-    return numbervalue.toString(8)
+  if (instr === 'oct') {
+    return numValue.toString(8)
   }
 
-  if (instruction.includes('->')) {
-    const [target, replacement] = instruction.split('->')
+  if (instr.includes('->')) {
+    const [target, replacement] = instr.split('->')
     return value.replaceAll(target, replacement)
   }
 
-  const instrNumber = parseNumberFromStr(instruction)
+  const numInstruction = parseNumberFromStr(instr)
 
-  if (instruction.includes('*')) {
-    return (numbervalue * instrNumber).toString()
+  if (instr.includes('*')) {
+    return (numValue * numInstruction).toString()
   }
 
-  if (instruction.includes('/')) {
-    return Math.floor(numbervalue / instrNumber).toString()
+  if (instr.includes('/')) {
+    return Math.floor(numValue / numInstruction).toString()
   }
 
-  return value === '0' ? instruction : value + instruction
+  return value === '0' ? instr : value + instr
 }
 
 export const parser: Parser = (inputStr) => inputStr.trim().replace(/[[\]]/gi, '')
