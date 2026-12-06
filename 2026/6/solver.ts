@@ -30,6 +30,17 @@ const SETUPS = {
 }
 
 export const solver1: Solver = (inputStr) => {
+  const solution1 = findDiagonalPathsCenter(inputStr)
+  const solution2 = peel(inputStr)
+  const solution3 = diagonalWalk(inputStr)
+  const solutions = new Set([solution1, solution2, solution3])
+  if (solutions.size > 1) {
+    throw new Error("Solutions don't match")
+  }
+  result(1, solution1)
+}
+
+function findDiagonalPathsCenter(inputStr: string) {
   const { corners } = parseGraph(inputStr)
 
   // Diagonal paths between opposite corners both cross the middle.
@@ -45,7 +56,54 @@ export const solver1: Solver = (inputStr) => {
   })
 
   const [middle] = [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best))
-  result(1, middle)
+  return middle
+}
+
+/**
+ * AI suggestion of most elegant solution for part 1: Peeling layers until only one node is left
+ */
+function peel(inputStr: string) {
+  const graph = parseGraph(inputStr)
+  let nodes = Array.from(graph.nodes.values())
+
+  while (nodes.length > 1) {
+    const ringNodes: Node[] = []
+    const remainingNodes: Node[] = []
+    for (const node of nodes) {
+      if (node.neighbors.size < 4) {
+        ringNodes.push(node)
+      } else {
+        remainingNodes.push(node)
+      }
+    }
+
+    for (const node of ringNodes) {
+      for (const neighbor of node.neighbors) {
+        neighbor.neighbors.delete(node)
+      }
+    }
+
+    nodes = remainingNodes
+  }
+  return nodes[0]!.id
+}
+
+const sharesNeighbor = (a: Node, b: Node) => [...a.neighbors].some((n) => b.neighbors.has(n))
+
+/**
+ * AI assisted solution for improving the original diagonal walk idea
+ */
+function diagonalWalk(inputStr: string) {
+  const { corners } = parseGraph(inputStr)
+  const corner = corners[0]
+  const path = [corner]
+  let next: Node | undefined = findDiagonalNeighbors(corner)[0]
+  while (next) {
+    const prev = path.at(-1)!
+    path.push(next)
+    next = findDiagonalNeighbors(next).find((n) => n !== prev && !sharesNeighbor(n, prev))
+  }
+  return path[path.length >> 1].id
 }
 
 export const solver2: Solver = (inputStr) => {
