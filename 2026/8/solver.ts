@@ -8,24 +8,24 @@ export const solver: Solver = (inputStr) => {
 function part2(inputStr: string) {
   const OFFSET = 100000000000000
 
-  let { seed, start, end } = parseInput(inputStr, OFFSET)
+  let { seed, start, last } = parseInput(inputStr, OFFSET)
 
   let result = ''
 
-  for (let i = start; i < end; i++) {
-    result += seed[findIndex(i, seed.length)]
+  for (let position = start; position <= last; position++) {
+    result += seed[backtrackPosition(position, seed.length) - 1]
   }
 
   return result
 }
 
 function part1(inputStr: string) {
-  let { seed, start, end } = parseInput(inputStr)
+  let { seed, start, last } = parseInput(inputStr)
 
   let index = 0
   let length = 1
 
-  while (seed.length < end) {
+  while (seed.length < last) {
     for (let i = index + length - 1; i >= index; i--) {
       seed += seed[i]
     }
@@ -34,29 +34,34 @@ function part1(inputStr: string) {
     length++
   }
 
-  return seed.slice(start, end)
+  return seed.slice(start - 1, last)
 }
 
-function findIndex(index: number, seedLength: number) {
-  while (index >= seedLength) {
+function backtrackPosition(position: number, seedLength: number) {
+  // Follow copies back until the letter is in the seed
+  while (position > seedLength) {
     let length = seedLength
     let step = 0
 
-    while (length <= index) {
+    // Which step added this letter and how long is the string after that step?
+    while (length < position) {
       step++
       length += step
     }
 
-    index = step - 1 + (length - 1 - index)
+    // Which letter is this a copy of? The step copied its letters in reverse order.
+    const firstCopied = step // step N copies starting from the Nth letter
+    const fromEnd = length - position // 0 = last letter added, 1 = second to last, …
+    position = firstCopied + fromEnd
   }
 
-  return index
+  // Position of the original letter in the seed
+  return position
 }
 
 function parseInput(inputStr: string, offset = 0) {
   const [seedStr, startStr, lengthStr] = splitLines(inputStr)
-  const start = parseNumberFromStr(startStr) - 1 + offset
-  const length = parseNumberFromStr(lengthStr)
-  const end = start + length
-  return { seed: seedStr.split(': ')[1], start, end, length }
+  const start = parseNumberFromStr(startStr) + offset
+  const last = start + parseNumberFromStr(lengthStr) - 1
+  return { seed: seedStr.split(': ')[1], start, last }
 }
