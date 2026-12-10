@@ -77,7 +77,7 @@ export const last = <TData>(arr: TData[]) => arr[arr.length - 1]
 
 export const omit = <TData extends Record<string, unknown>, TOmittedKey extends keyof TData>(
   omittedKeys: TOmittedKey | TOmittedKey[],
-  data: TData
+  data: TData,
 ): Omit<TData, TOmittedKey> => {
   const keys = Array.isArray(omittedKeys) ? omittedKeys : [omittedKeys]
   const copy = { ...data }
@@ -94,19 +94,19 @@ export function hasOwnProperty<T, K extends PropertyKey>(obj: T, prop: K): obj i
 export function toRecord<
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   TObj extends Record<TKey, any>,
-  TKey extends string | number
+  TKey extends string | number,
 >(array: TObj[], selector: (obj: TObj) => TKey): Record<string, TObj>
 
 export function toRecord<
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   TObj extends Record<TKey, any>,
-  TKey extends keyof TObj
+  TKey extends keyof TObj,
 >(array: TObj[], selector: TKey): Record<string, TObj>
 
 export function toRecord<
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   TObj extends Record<TKey, any>,
-  TKey extends keyof TObj | string | number
+  TKey extends keyof TObj | string | number,
 >(array: TObj[], selector: TKey | ((obj: TObj) => TKey)) {
   const result = {} as Record<string, TObj>
 
@@ -209,7 +209,7 @@ export function transposeArray(array: string[][]) {
 export function rotateMatrix45deg<T>(
   matrix: T[][],
   direction: 'clockwise' | 'counterClockwise',
-  padCharacter: any = null
+  padCharacter: any = null,
 ): T[][] {
   var summax = matrix.length + matrix[0].length - 1
   var rotated: T[][] = []
@@ -255,13 +255,19 @@ export const mapUtils = {
   moveDown: ([x, y]: [x: number, y: number]): [x: number, y: number] => [x, y + 1],
 }
 
+export type CardinalDirection = 'S' | 'N' | 'E' | 'W'
+
 export function parseMap<T = string>(inputStr: string, { iterator, parser = (char) => char as T }: ParserOpts<T> = {}) {
   const horizontalLines: string[] = []
   const verticalLines: string[] = []
-  const map: T[][] = []
+  const lines = inputStr.split('\n')
+  const height = lines.length
+  const width = lines[0].length
 
-  inputStr.split('\n').forEach((line, y) => {
-    map.push([])
+  /** All tiles in one flat array, row by row: the tile at (x, y) is cells[y * width + x]. */
+  const cells: T[] = new Array(width * height)
+
+  lines.forEach((line, y) => {
     horizontalLines.push(line)
     line.split('').forEach((char, x) => {
       const parsed = parser(char)
@@ -269,19 +275,50 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
       const item = (iterated ?? parsed) as T
       verticalLines[x] ??= ''
       verticalLines[x] += item
-      map[y].push(item)
+      if (x < width) cells[y * width + x] = item
     })
   })
 
-  const height = map.length
-  const width = map[0].length
+  // Index API: one number per tile, for fast searches. index(x, y) = y * width + x.
+
+  /** Offsets to the neighbouring tile: up, down, left, right. Only safe without checks if the map has a wall border. */
+  const steps = [-width, width, -1, 1] as const
+
+  function index(x: number, y: number) {
+    return y * width + x
+  }
+
+  function coord(i: number): [x: number, y: number] {
+    return [i % width, Math.floor(i / width)]
+  }
+
+  function at(i: number): T | undefined {
+    return cells[i]
+  }
+
+  function set(i: number, value: T) {
+    cells[i] = value
+  }
+
+  /** In-bounds neighbours of tile i: up, down, left, right. Unlike plain steps, never wraps to another row. */
+  function neighborIndexes(i: number): number[] {
+    const x = i % width
+    const result: number[] = []
+    if (i >= width) result.push(i - width)
+    if (i + width < cells.length) result.push(i + width)
+    if (x > 0) result.push(i - 1)
+    if (x < width - 1) result.push(i + 1)
+    return result
+  }
+
+  // Coordinate API, kept for existing solvers: thin wrappers over the flat array.
 
   function getItem([x, y]: [x: number, y: number]): T {
-    return map[y]?.[x]
+    return (inBounds([x, y]) ? cells[y * width + x] : undefined) as T
   }
 
   function checkItem([x, y]: [x: number, y: number], val: T): boolean {
-    return map[y]?.[x] === val
+    return getItem([x, y]) === val
   }
 
   function inBounds([x, y]: [x: number, y: number]): boolean {
@@ -289,17 +326,17 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
   }
 
   function setItem([x, y]: [x: number, y: number], value: T) {
-    map[y][x] = value
+    cells[y * width + x] = value
   }
 
   function getLine(y: number): T[] {
-    return map[y]
+    return cells.slice(y * width, (y + 1) * width)
   }
 
   function iterate(callback: (item: T, x: number, y: number) => void) {
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        callback(getItem([x, y]), x, y)
+        callback(cells[y * width + x], x, y)
       }
     }
   }
@@ -311,13 +348,21 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
     W: T | undefined
   }
 
-  function getNeighbors([x, y]: [x: number, y: number]): Neighbors {
-    const deltas = [
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
+  function getNeighborsWithCoords([x, y]: [x: number, y: number]): {
+    direction: CardinalDirection
+    x: number
+    y: number
+    item: T | undefined
+  }[] {
+    return [
+      { direction: 'S', x, y: y + 1, item: getItem([x, y + 1]) },
+      { direction: 'N', x, y: y - 1, item: getItem([x, y - 1]) },
+      { direction: 'E', x: x + 1, y, item: getItem([x + 1, y]) },
+      { direction: 'W', x: x - 1, y, item: getItem([x - 1, y]) },
     ]
+  }
+
+  function getNeighbors([x, y]: [x: number, y: number]): Neighbors {
     const neighbors: Neighbors = {
       S: getItem([x, y + 1]),
       N: getItem([x, y - 1]),
@@ -326,6 +371,11 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
     }
 
     return neighbors
+  }
+
+  function getNeighborEntries([x, y]: [x: number, y: number]) {
+    const neighbors = getNeighbors([x, y])
+    return Object.entries(neighbors) as [CardinalDirection, T][]
   }
 
   function getNeighborCount([x, y]: [x: number, y: number], condition: (item: T | undefined) => boolean): number {
@@ -390,7 +440,17 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
     ...mapUtils,
     horizontalLines,
     verticalLines,
-    map,
+    /** A fresh 2D copy (map[y][x]) on each access; writes to it don't reach the grid, use setItem/set. */
+    get map(): T[][] {
+      return Array.from({ length: height }, (_, y) => getLine(y))
+    },
+    cells,
+    steps,
+    index,
+    coord,
+    at,
+    set,
+    neighborIndexes,
     getItem,
     setItem,
     checkItem,
@@ -401,9 +461,11 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
     height,
     width,
     getNeighbors,
+    getNeighborEntries,
     getNeighborCount,
     getAllNeighbors,
     getAllNeighborsCount,
+    getNeighborCoords: getNeighborsWithCoords,
     print,
   }
 }
@@ -448,7 +510,7 @@ export function memoize<Params extends any[], Output extends any>(fn: (...args: 
 export function groupBy<
   TData,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  TKey extends keyof TData
+  TKey extends keyof TData,
 >(array: TData[], selector: (obj: TData) => string): Record<string, TData[]>
 
 export function groupBy<TData, TKey extends keyof TData>(array: TData[], selector: TKey): Record<string, TData[]>

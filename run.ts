@@ -180,6 +180,9 @@ async function syncPuzzlePage(dir: string, year: number, day: number) {
   fs.writeFileSync(path.join(dir, 'instructions.md'), page.markdown + '\n')
 
   const store = loadStore(dir)
+  // The page is re-parsed whole each time, so earlier pairings (possibly from an older parser) are replaced.
+  const previous = store.examples
+  store.examples = {}
   for (const example of page.examples) {
     // Reuse a file that already holds this example (even if renamed), else the first free slot.
     let file = exampleFiles(dir).find((f) => readIfExists(path.join(dir, f))?.trim() === example.input.trim())
@@ -191,8 +194,10 @@ async function syncPuzzlePage(dir: string, year: number, day: number) {
       fs.writeFileSync(path.join(dir, file), example.input)
       console.log(`✔ Saved ${path.join(dir, file)}`)
     }
-    store.examples[file] = { ...store.examples[file], ...example.answers }
+    store.examples[file] = example.answers
   }
+  // Files no longer recognised as examples keep an empty entry, so they still run without a pairing.
+  for (const file of Object.keys(previous)) store.examples[file] ??= {}
   page.solved.forEach((answer, i) => (store.correct[i + 1] = answer))
   page.exampleAnswers.forEach((answers, i) => (store.example[i + 1] = answers))
   saveStore(dir, store)
@@ -239,7 +244,7 @@ function verdict(store: AnswerStore, exampleFile: string | null, part: string, a
   return { mark: '·', detail: `${actual} (no paired answer; text highlights ${candidates.join(', ')})` }
 }
 
-/** Runs every input_example*.txt in one go; solver output is only shown for failing examples. */
+/** Runs every input_example*.txt in one go; solver output is streamed live under the file's name. */
 async function runAllExamples(dir: string, year: number, day: number, partArg: number | undefined) {
   const store = loadStore(dir)
   const nonEmpty = exampleFiles(dir).filter((f) => readIfExists(path.join(dir, f))?.trim())
@@ -263,15 +268,13 @@ async function runAllExamples(dir: string, year: number, day: number, partArg: n
 
   let failed = 0
   for (const file of files) {
-    const r = evaluateFile(dir, solverModule, store, file, shownParts(file))
+    console.log(`  ${file}`)
+    const r = evaluateFile(dir, solverModule, store, file, shownParts(file), true)
     if (r.status === 'failed') failed++
     const summary = r.parts.map((v) => `P${v.part} ${v.mark} ${v.detail}`).join('   ')
     const mark = r.status === 'failed' ? '✖' : r.status === 'pending' ? '…' : '✔'
     console.log(`${mark} ${file.padEnd(width)}  ${summary || '(no result() calls)'}  ${r.ms.toFixed(1)}ms`)
-    if (r.status === 'failed') {
-      r.output.forEach((line) => console.log(`    │ ${line}`))
-      if (r.error) console.log(`    │ ${r.error}`)
-    }
+    if (r.error) console.log(`    │ ${r.error}`)
   }
   console.log(failed ? `${failed}/${files.length} examples failed` : `No failures in ${files.length} examples`)
   if (failed) process.exitCode = 1
@@ -293,12 +296,18 @@ function evaluateFile(
   store: AnswerStore,
   file: string,
   parts: string[] | null,
+  live = false,
 ): FileReport {
   const isExampleFile = file !== 'input.txt'
   for (const key of Object.keys(results)) delete results[Number(key)]
   const output: string[] = []
   const original = { log: console.log, error: console.error }
-  console.log = console.error = (...args: unknown[]) => output.push(...format(...args).split('\n'))
+  console.log = console.error = (...args: unknown[]) => {
+    const lines = format(...args).split('\n')
+    output.push(...lines)
+    // Live mode shows solver logs as they happen, so long runs aren't silent.
+    if (live) lines.forEach((line) => original.log(`    │ ${line}`))
+  }
   const started = performance.now()
   let error: string | null = null
   try {

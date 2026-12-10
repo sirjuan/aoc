@@ -109,37 +109,45 @@ export function parsePuzzlePage(body: string, realInput?: string | null): Puzzle
   //    "the larger example would now look like this:" (a derived view, not input). A block is also an
   //    example when its intro states the answer ("This map contains <em>5</em> squares:", "These maps each
   //    contain two squares:"), and blocks that directly follow an example block share its intro.
+  //    Other derived views: "you would end up with this:", "can be repaired like this:", "where the first
+  //    example left off:", "the above example unfolds into …:", "this resulting mainboard …:".
+  //    "This larger mainboard has …:" introduces another example.
   const blockEvents = articles.map((article) => {
-    const events: { pos: number; text: string; answer: string | null }[] = []
+    const events: { pos: number; introPos: number; text: string; answer: string | null }[] = []
     let prevEnd = 0
-    let prev: { accepted: boolean; answer: string | null; strict: boolean } | null = null
+    let prev: { accepted: boolean; answer: string | null; strict: boolean; introPos: number } | null = null
     for (const match of article.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)) {
+      const betweenStart = prevEnd
       const between = article.slice(prevEnd, match.index)
       prevEnd = match.index! + match[0].length
       let accepted: boolean
       let answer: string | null
       let strict = false
+      let introPos: number
       if (prev && stripTags(between).trim() === '') {
-        ;({ accepted, answer, strict } = prev)
+        ;({ accepted, answer, strict, introPos } = prev)
       } else {
-        const introHtml = between.match(/<p>((?:(?!<p>)[\s\S])*)<\/p>\s*$/)?.[1] ?? ''
+        const introMatch = between.match(/<p>((?:(?!<p>)[\s\S])*)<\/p>\s*$/)
+        const introHtml = introMatch?.[1] ?? ''
+        introPos = introMatch ? betweenStart + introMatch.index! : match.index!
         const intro = decodeEntities(stripTags(introHtml)).replace(/\s+/g, ' ').trim()
         const lastSentence = intro.split(/[.!?)]\s/).pop() ?? ''
         answer = introAnswer(introHtml, lastSentence)
+        const namesExample = /example|\b(?:larger|bigger|smaller)\b/i.test(lastSentence)
         accepted =
           lastSentence.endsWith(':') &&
-          !/look like|would be|as follows/i.test(lastSentence) &&
-          (/example/i.test(lastSentence) || answer != null)
+          !/look like|would be|as follows|like this|end up with|left off|above|\bresult(?:ing)?\b/i.test(lastSentence) &&
+          (namesExample || answer != null)
         strict = !/example/i.test(lastSentence)
       }
-      prev = { accepted, answer, strict }
+      prev = { accepted, answer, strict, introPos }
       if (!accepted) continue
       let text = decodeEntities(stripTags(match[1]))
       // AoC wraps long lines for display; a one-line input means a one-line example.
       if (singleLine) text = text.replace(/\n/g, '') + '\n'
       const clean = fitsInputStrictly(text)
       if (strict ? !clean : !fitsInput(text)) continue
-      events.push({ pos: match.index!, text, answer: clean ? answer : null })
+      events.push({ pos: match.index!, introPos, text, answer: clean ? answer : null })
     }
     return events
   })
@@ -167,7 +175,8 @@ export function parsePuzzlePage(body: string, realInput?: string | null): Puzzle
 
   // 3. Pair answers with examples, only where the text makes it unambiguous enough:
   //    - a block whose intro states the answer ("This map contains 5 squares:"),
-  //    - otherwise the first example block: the last highlighted value of each part (checked on 2024–2025),
+  //    - otherwise a block: the last highlight between it and the next example's intro (checked on 2024–2026),
+  //    - a part without blocks of its own reuses a lone example: the part's last highlight,
   //    - an inline example: the first highlight after it ("…program of obbvb: … distance of 16"),
   //    - a list item: the highlight in the same item ("program roygbv would travel … 11").
   //    Other examples get no expected answer; they are only compared to the highlighted values.
@@ -180,12 +189,27 @@ export function parsePuzzlePage(body: string, realInput?: string | null): Puzzle
   articles.forEach((article, i) => {
     const part = i + 1
     const highlights = [...article.matchAll(HIGHLIGHT)].map((m) => ({ pos: m.index!, value: decodeEntities(m[1]) }))
-    blockEvents[i].forEach((event) => {
+    const events = blockEvents[i]
+    events.forEach((event, k) => {
       const c = add(event.text)
-      if (event.answer != null) c.answers[part] ??= event.answer
+      if (event.answer != null) {
+        c.answers[part] ??= event.answer
+        return
+      }
+      if (useInline) return
+      const until = events.slice(k + 1).find((e) => e.introPos !== event.introPos)?.introPos ?? Infinity
+      const own = highlights.filter((h) => h.pos > event.pos && h.pos < until).at(-1)
+      if (own) c.answers[part] ??= own.value
     })
-    if (examples.length && highlights.length && !useInline) {
-      examples[0].answers[part] ??= highlights[highlights.length - 1].value
+    if (!events.length && examples.length === 1 && highlights.length && !useInline) {
+      // Skip when that highlight answers only a piece of the example ("In the third region of the
+      // example, … is 34"): the answer for the whole example is then not in the text.
+      const last = highlights[highlights.length - 1]
+      const sentenceStart = Math.max(article.lastIndexOf('<p>', last.pos), article.lastIndexOf('<li>', last.pos))
+      const sentence = stripTags(article.slice(sentenceStart, last.pos)).split(/[.!?]\s/).pop() ?? ''
+      if (!/\b(?:first|second|third|fourth|fifth|sixth|last|other|each)\b/i.test(sentence)) {
+        examples[0].answers[part] ??= last.value
+      }
     }
     inlineEvents[i].forEach((event) => {
       const c = add(event.text)
@@ -290,9 +314,10 @@ function introAnswer(introHtml: string, lastSentence: string): string | null {
   const highlighted = [...introHtml.matchAll(/<(?:code><em|em><code)>([^<]*)<\/(?:em><\/code|code><\/em)>/g)]
   if (highlighted.length && lastSentence.endsWith(':')) {
     const value = decodeEntities(highlighted[highlighted.length - 1][1])
-    // "This map contains 5 squares", "has a total price of 368" — but not "with as few as 3 presses".
+    // "This map contains 5 squares", "has a total price of 368", "would take 50104 microseconds" — but
+    // not "with as few as 3 presses".
     const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    if (new RegExp(`\\b(?:contains?|has|have)\\b[^:]{0,30}?(?<![\\w,])${escaped}(?![\\w,])`, 'i').test(lastSentence))
+    if (new RegExp(`\\b(?:contains?|has|have|takes?)\\b[^:]{0,30}?(?<![\\w,])${escaped}(?![\\w,])`, 'i').test(lastSentence))
       return value
   }
   const count = lastSentence.match(/\b(?:contains?|has|have)\s+(\d+|[a-z]+)\b/i)?.[1].toLowerCase()

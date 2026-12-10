@@ -51,7 +51,8 @@ export class PriorityQueue<T> {
   }
 
   private greater(i: number, j: number) {
-    return this.comparator(this.heap[i], this.heap[j])
+    // comparator(a, b) < 0 means a comes first, like Array.prototype.sort
+    return this.comparator(this.heap[i], this.heap[j]) < 0
   }
 
   private swap(i: number, j: number) {
