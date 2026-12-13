@@ -1,4 +1,5 @@
-.vscode
+.vscode/*
+!.vscode/aoc.code-snippets
 node_modules
 .env
 **/input.*

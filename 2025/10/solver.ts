@@ -1,6 +1,5 @@
 import { initial } from 'lodash'
 import { PriorityQueue } from '../../shared/queue'
-import { PathNode } from '../../shared/shortestPath'
 import { createArray, result, splitLines } from '../../shared/utils'
 
 import { init } from 'z3-solver'

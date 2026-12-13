@@ -1,4 +1,4 @@
-import { PathNode, shortestPath } from '../../shared/shortestPath'
+import { bfs } from '../../shared/search'
 import { parseMap, parseNumber, result, isExample } from '../../shared/utils'
 
 export const solver1: Solver = (inputStr) => {
@@ -26,8 +26,7 @@ function solve(inputStr: string, cheatDuration: number, threshold: number) {
     },
   })
 
-  const path = findShortestPath({ startCoord, endPoint, walls })
-  const points = getPath(path)
+  const points = findShortestPath({ startCoord, endPoint, walls }).path()
   const indices = Object.fromEntries(points.map((point, index) => [point, index]))
 
   let result = 0
@@ -71,15 +70,15 @@ function findShortestPath({
   walls: Set<string>
   target?: number
 }) {
-  return shortestPath({
-    target,
-    initial: stringifyCoords(startCoord),
-    isTarget: (pathNode) => pathNode.point === endPoint,
-    edges: (pathNode) =>
-      getNeighbors(parseCoords(pathNode.point))
+  return bfs({
+    maxDistance: target,
+    start: stringifyCoords(startCoord),
+    isTarget: (node) => node === endPoint,
+    neighbors: (node) =>
+      getNeighbors(parseCoords(node))
         .filter((c) => !walls.has(stringifyCoords(c)))
-        .map((c) => [stringifyCoords(c), 1]),
-  })[0]
+        .map((c) => stringifyCoords(c)),
+  })
 }
 
 function getNeighbors(coord: Coord): Coord[] {
@@ -100,17 +99,3 @@ function parseCoords(str: string): Coord {
   return str.split(',').map(parseNumber) as Coord
 }
 
-function getPath<T>(node: PathNode<T>) {
-  const path: T[] = []
-  const queue = [node]
-
-  while (queue.length > 0) {
-    const current = queue.shift()
-    path.unshift(current.point)
-    if (current.previous) {
-      queue.push(current.previous)
-    }
-  }
-
-  return path
-}

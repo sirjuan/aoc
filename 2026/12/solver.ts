@@ -1,4 +1,4 @@
-import { PriorityQueue } from '../../shared/queue'
+import { bfs, search } from '../../shared/search'
 import { parseMap, repeat, result, splitLines } from '../../shared/utils'
 
 const EXPANSIONS = 8
@@ -86,8 +86,8 @@ function expandLevel(previousLevel: DoorDistancesByRoom, rooms: Room[]) {
       const initial = roomDoors[from]
       const target = roomDoors[to]
       const targetKey = key(target)
-      const distance = shortestPath({
-        initial,
+      const { distance } = search({
+        start: initial,
         isTarget: (node) => key(node) === targetKey,
         edges: (node) => edges(node, room.layout),
         key,
@@ -122,14 +122,10 @@ function parseRooms(inputStr: string) {
     }
 
     for (const [from, to] of DOOR_PAIRS) {
-      const distance = shortestPath({
-        initial: doorPositions[from]!,
+      const { distance } = bfs({
+        start: doorPositions[from]!,
         isTarget: (node) => node === doorPositions[to]!,
-        edges: (node) =>
-          grid
-            .neighborIndexes(node)
-            .filter((i) => grid.at(i) === '.')
-            .map((i) => [i, 1]),
+        neighbors: (node) => grid.neighborIndexes(node).filter((i) => grid.at(i) === '.'),
       })
 
       room.doorDistances[from][to] = distance
@@ -138,55 +134,6 @@ function parseRooms(inputStr: string) {
 
     return room
   })
-}
-
-function shortestPath<T>({
-  initial,
-  isTarget,
-  edges,
-  key = (node) => node,
-}: {
-  initial: T
-  isTarget: (node: T) => boolean
-  edges: (node: T) => [T, number][]
-  key?: (node: T) => any
-}): number {
-  const distances = new Map<T, number>()
-
-  function getDistance(node: T) {
-    return distances.get(key(node))
-  }
-
-  function setDistance(node: T, value: number) {
-    return distances.set(key(node), value)
-  }
-
-  setDistance(initial, 0)
-
-  const queue = new PriorityQueue({
-    initial: [initial],
-    comparator: (a: T, b: T) => getDistance(a)! - getDistance(b)!,
-  })
-
-  while (!queue.isEmpty()) {
-    const current = queue.pop()
-
-    if (isTarget(current)) {
-      return getDistance(current)!
-    }
-
-    for (const [point, distance] of edges(current)) {
-      const dist = getDistance(current)! + distance
-      const existing = getDistance(point)
-
-      if (existing == null || dist < existing) {
-        setDistance(point, dist)
-        queue.push(point)
-      }
-    }
-  }
-
-  return Infinity
 }
 
 function createInitialDoorDistances(): DoorDistances {

@@ -1,5 +1,5 @@
 import { GridMap, parseMap, parseNumber, result, sum } from '../../shared/utils'
-import { PriorityQueue } from '../../shared/queue'
+import { bfs, search } from '../../shared/search'
 
 export const solver: Solver = (inputStr) => {
   const maps = inputStr.split('\n\n')
@@ -12,24 +12,16 @@ export const solver: Solver = (inputStr) => {
 function part1(mapStr: string) {
   const { robots, grid } = parseInput(mapStr)
 
-  function findShortestPath(initial: string) {
-    const visited = new Set([initial])
-    return shortestPath({
-      initial,
+  function findShortestPath(start: string) {
+    return bfs({
+      start,
       isTarget: (node) => grid.checkItem(parseCoord(node), 'S'),
-      edges: (node) => {
-        const edges: [string, number][] = []
-        const coord = parseCoord(node)
-
-        grid.getNeighborsWithCoords(coord).forEach((n) => {
-          if ((n.item === '.' || n.item === 'S') && !visited.has(stringifyCoord([n.x, n.y]))) {
-            edges.push([stringifyCoord([n.x, n.y]), 1])
-          }
-        })
-
-        return edges
-      },
-    })
+      neighbors: (node) =>
+        grid
+          .getNeighborsWithCoords(parseCoord(node))
+          .filter((n) => n.item === '.' || n.item === 'S')
+          .map((n) => stringifyCoord([n.x, n.y])),
+    }).distance
   }
 
   return sum(...robots.map(findShortestPath))
@@ -42,10 +34,11 @@ function part2(mapStr: string) {
 
   const targetSet = new Set(targets)
   const initial = stringifyId(robots)
-  const path = shortestPath({
-    initial,
+  // A*: the slowest robot's maze distance to its shelter never overestimates the instructions left
+  const path = search({
+    start: initial,
     isTarget: (node) => parseId(node).every((point) => targetSet.has(point)),
-    comparator: (a, b) => a[1] + maxDistance(a[0]) - (b[1] + maxDistance(b[0])),
+    heuristic: maxDistance,
     edges: (node) => {
       const edges: [string, number][] = []
 
@@ -72,7 +65,7 @@ function part2(mapStr: string) {
     },
   })
 
-  return path
+  return path.distance
 }
 
 function getDistances(targets: string[], grid: Grid) {
@@ -106,61 +99,6 @@ function getDistances(targets: string[], grid: Grid) {
   return maxDistance
 }
 
-function shortestPath<T>({
-  initial,
-  isTarget,
-  edges,
-  comparator,
-}: {
-  initial: T
-  isTarget: (node: T) => boolean
-  edges: (node: T) => [T, number][]
-  comparator?: (a: [T, number], b: [T, number]) => number
-}): number {
-  const distances = new Map<T, number>()
-  distances.set(initial, 0)
-
-  const queue = new PriorityQueue({
-    initial: [initial],
-    comparator: (a: T, b: T) =>
-      comparator == null
-        ? distances.get(a)! - distances.get(b)!
-        : comparator?.([a, distances.get(a)!], [b, distances.get(b)!]),
-  })
-
-  const targets = new Set<T>()
-  let target = Infinity
-
-  main: while (!queue.isEmpty()) {
-    const current = queue.pop()
-
-    for (const [point, distance] of edges(current)) {
-      const dist = distances.get(current)! + distance
-
-      if (dist > target) {
-        continue
-      }
-
-      if (isTarget(point)) {
-        if (dist > target) {
-          break main
-        }
-        targets.add(point)
-        target = dist
-        break main
-      }
-
-      const existing = distances.get(point)
-
-      if (existing == null || dist < existing) {
-        distances.set(point, dist)
-        queue.push(point)
-      }
-    }
-  }
-
-  return target
-}
 
 function parseInput(mapStr: string) {
   const robots: string[] = []

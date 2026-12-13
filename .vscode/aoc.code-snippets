@@ -1,0 +1,187 @@
+{
+  "BFS": {
+    "scope": "typescript",
+    "prefix": "aoc-bfs",
+    "description": "Fewest steps when every step costs 1 (shared/search)",
+    "body": [
+      "const found = bfs({",
+      "  start: ${1:start},",
+      "  isTarget: (node) => ${2:node === end},",
+      "  neighbors: (node) => ${3:grid.neighborIndexes(node).filter((i) => grid.at(i) !== '#')},",
+      "})",
+      "// found.distance, found.path(), found.bestPathNodes(), found.distanceTo(node)",
+      "$0"
+    ]
+  },
+  "Dijkstra": {
+    "scope": "typescript",
+    "prefix": "aoc-dijkstra",
+    "description": "Cheapest path when steps cost different amounts (shared/search)",
+    "body": [
+      "const found = search({",
+      "  start: ${1:start},",
+      "  isTarget: (node) => ${2:node === end},",
+      "  edges: (node) => {",
+      "    const edges: [${3:string}, number][] = []",
+      "    // edges.push([next, cost])",
+      "    $0",
+      "    return edges",
+      "  },",
+      "  ${4:// key: (node) => `\\${node.x},\\${node.y}`, // when nodes are objects or arrays}",
+      "})"
+    ]
+  },
+  "A*": {
+    "scope": "typescript",
+    "prefix": "aoc-astar",
+    "description": "Dijkstra plus a never-too-high guess of the distance left (shared/search)",
+    "body": [
+      "const found = search({",
+      "  start: ${1:start},",
+      "  isTarget: (node) => ${2:node === end},",
+      "  edges: (node) => ${3:[]},",
+      "  // Must never guess more than the real remaining distance",
+      "  heuristic: (node) => ${4:manhattan(coordOf(node), endCoord)},",
+      "})",
+      "$0"
+    ]
+  },
+  "Distances from one spot": {
+    "scope": "typescript",
+    "prefix": "aoc-distances",
+    "description": "BFS without a target: distance from the start to every reachable node",
+    "body": [
+      "const fromStart = bfs({",
+      "  start: ${1:start},",
+      "  neighbors: (node) => ${2:grid.neighborIndexes(node).filter((i) => grid.at(i) !== '#')},",
+      "})",
+      "// fromStart.distanceTo(node) is undefined where it can't reach",
+      "$0"
+    ]
+  },
+  "Flood fill regions": {
+    "scope": "typescript",
+    "prefix": "aoc-regions",
+    "description": "Split a grid into connected regions of the same tile",
+    "body": [
+      "const regionOf = new Map<number, number>()",
+      "let regions = 0",
+      "grid.cells.forEach((tile, i) => {",
+      "  if (regionOf.has(i)) return",
+      "  // A new region: walk every same tile connected to this one",
+      "  const region = regions++",
+      "  const stack = [i]",
+      "  regionOf.set(i, region)",
+      "  while (stack.length) {",
+      "    const n = stack.pop()!",
+      "    for (const m of grid.neighborIndexes(n)) {",
+      "      if (grid.at(m) === tile && !regionOf.has(m)) {",
+      "        regionOf.set(m, region)",
+      "        stack.push(m)",
+      "      }",
+      "    }",
+      "  }",
+      "})",
+      "$0"
+    ]
+  },
+  "Grid": {
+    "scope": "typescript",
+    "prefix": "aoc-grid",
+    "description": "Parse the input as a grid and walk every tile",
+    "body": [
+      "const grid = parseMap(inputStr)",
+      "grid.iterate((tile, x, y) => {",
+      "  $0",
+      "})"
+    ]
+  },
+  "Memoized recursion": {
+    "scope": "typescript",
+    "prefix": "aoc-memo",
+    "description": "Recursion that keeps asking the same question: cache it",
+    "body": [
+      "const ${1:count} = memoize((${2:rest: string, groups: number[]}): number => {",
+      "  ${3:if (rest === '') return 1}",
+      "  $0",
+      "})"
+    ]
+  },
+  "Skip ahead on a cycle": {
+    "scope": "typescript",
+    "prefix": "aoc-cycle",
+    "description": "A long simulation whose state starts repeating: find the loop and jump",
+    "body": [
+      "const seenAt = new Map<string, number>()",
+      "let state = ${1:initial}",
+      "for (let step = 0; step < ${2:1_000_000_000}; step++) {",
+      "  const key = ${3:JSON.stringify(state)}",
+      "  const earlier = seenAt.get(key)",
+      "  if (earlier != null) {",
+      "    const loop = step - earlier",
+      "    const remaining = (${2} - step) % loop",
+      "    for (let i = 0; i < remaining; i++) state = ${4:next}(state)",
+      "    break",
+      "  }",
+      "  seenAt.set(key, step)",
+      "  state = ${4}(state)",
+      "}",
+      "$0"
+    ]
+  },
+  "Ranges through rules": {
+    "scope": "typescript",
+    "prefix": "aoc-ranges",
+    "description": "Push integer ranges through conditions instead of single values (shared/ranges)",
+    "body": [
+      "let ranges: IntRange[] = [${1:[lo, hi]}]",
+      "for (const rule of ${2:rules}) {",
+      "  const next: IntRange[] = []",
+      "  for (const range of ranges) {",
+      "    const { match, rest } = split(range, rule.op, rule.y)",
+      "    if (match) next.push(${3:shift(match, rule.x)})",
+      "    if (rest) next.push(rest)",
+      "  }",
+      "  ranges = merge(next)",
+      "}",
+      "const total = count(ranges)",
+      "$0"
+    ]
+  },
+  "Binary search": {
+    "scope": "typescript",
+    "prefix": "aoc-binary-search",
+    "description": "First value where something becomes true (e.g. the first byte that blocks the path)",
+    "body": [
+      "let lo = ${1:0}",
+      "let hi = ${2:items.length}",
+      "while (lo < hi) {",
+      "  const mid = Math.floor((lo + hi) / 2)",
+      "  if (${3:isBlocked(mid)}) hi = mid",
+      "  else lo = mid + 1",
+      "}",
+      "// lo is the first value where the check is true",
+      "$0"
+    ]
+  },
+  "Numbers per line": {
+    "scope": "typescript",
+    "prefix": "aoc-numbers",
+    "description": "Every number on every line, minus signs included",
+    "body": [
+      "const rows = splitLines(inputStr).map(parseNumbersFromStr)",
+      "$0"
+    ]
+  },
+  "Area of a loop": {
+    "scope": "typescript",
+    "prefix": "aoc-area",
+    "description": "Tiles inside a closed path: shoelace + Pick's theorem",
+    "body": [
+      "const area = shoelaceArea(${1:corners})",
+      "const inside = area - ${2:boundaryLength} / 2 + 1 // tiles strictly inside",
+      "const total = area + ${2} / 2 + 1 // including the boundary",
+      "$0"
+    ]
+  }
+}

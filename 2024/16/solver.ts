@@ -1,5 +1,4 @@
-import { PriorityQueue } from '../../shared/queue'
-import { PathNode } from '../../shared/shortestPath'
+import { search } from '../../shared/search'
 import { parseMap, parseNumber, result } from '../../shared/utils'
 
 type Direction = 'N' | 'E' | 'S' | 'W'
@@ -21,14 +20,14 @@ export const solver: Solver = (inputStr) => {
     },
   })
 
-  const targets = shortestPath({
-    initial,
+  const found = search({
+    start: initial!,
     isTarget: (node) => endPosition === node.split('-')[0],
     edges: (node: string): [string, number][] => {
       const [coord, direction] = parse(node)
       const delta = getDelta(direction)
       const next = addCoords(coord, delta)
-      const edges = []
+      const edges: [string, number][] = []
 
       if (map.getItem(next) === '.') {
         edges.push([stringify(next, direction), 1])
@@ -42,20 +41,12 @@ export const solver: Solver = (inputStr) => {
 
       return edges
     },
-    multiple: true,
   })
 
-  const points = new Set<string>([initial.split('-')[0], endPosition])
+  // Tiles on any best path; a node is "x,y-direction", so drop the direction
+  const points = new Set(found.bestPathNodes().map((node) => node.split('-')[0]))
 
-  for (const targetNode of targets) {
-    let node = targetNode
-    while (node?.previous != null) {
-      points.add(node.point.split('-')[0])
-      node = node.previous
-    }
-  }
-
-  result(1, targets[0].cost)
+  result(1, found.distance)
   result(2, points.size)
 }
 
@@ -100,55 +91,3 @@ function parse(node: string): [Coord, Direction] {
   return [pos.split(',').map(parseNumber) as Coord, dir as Direction]
 }
 
-function shortestPath<T>({
-  initial,
-  isTarget,
-  edges,
-  multiple = false,
-}: {
-  initial: T
-  isTarget: (node: T) => boolean
-  edges: (node: T) => [T, number][]
-  multiple?: boolean
-}): PathNode<T>[] {
-  const init: PathNode<T> = { point: initial, previous: null, cost: 0 }
-  const nodes = new Map<T, PathNode<T>>()
-  nodes.set(initial, init)
-  const queue = new PriorityQueue({ initial: [init], comparator: (a, b) => a.cost - b.cost })
-  const targets = new Set<PathNode<T>>()
-  let target = Infinity
-
-  main: while (!queue.isEmpty()) {
-    const current = queue.pop()
-
-    for (const [point, distance] of edges(current.point)) {
-      const newDistance = current.cost + distance
-
-      if (newDistance > target) {
-        continue
-      }
-
-      const newNode: PathNode<T> = { point, previous: current, cost: newDistance }
-      if (isTarget(point)) {
-        if (newDistance > target) {
-          break main
-        }
-        targets.add(newNode)
-        if (!multiple) {
-          break main
-        }
-        nodes.set(point, newNode)
-        target = newDistance
-      }
-
-      const existing = nodes.get(point)
-
-      if (!existing || newDistance <= existing.cost) {
-        nodes.set(point, newNode)
-        queue.push(newNode)
-      }
-    }
-  }
-
-  return [...targets].filter((node) => node.cost === target)
-}

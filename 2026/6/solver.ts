@@ -1,3 +1,4 @@
+import { bfs } from '../../shared/search'
 import { isExample, parseNumbersFromStr, result, splitLines } from '../../shared/utils'
 
 /**
@@ -191,19 +192,8 @@ function shortestPath(
   target: Node,
   getNeighbors: (node: Node) => Iterable<Node> = (node) => node.neighbors,
 ) {
-  const queue = [{ node: start, path: [start.id] }]
-  const visited = new Set([start.id])
-
-  while (queue.length > 0) {
-    const { node, path } = queue.shift()!
-    for (const n of getNeighbors(node)) {
-      if (n === target) return [...path, n.id]
-      if (!visited.has(n.id)) {
-        visited.add(n.id)
-        queue.push({ node: n, path: [...path, n.id] })
-      }
-    }
-  }
+  const found = bfs({ start, isTarget: (node) => node === target, neighbors: getNeighbors, key: (node) => node.id })
+  return found.target ? found.path().map((node) => node.id) : undefined
 }
 
 function findDiagonalNeighbors(node: Node) {

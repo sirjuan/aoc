@@ -45,6 +45,8 @@ async function run() {
         '  aoc examples -p 0   … of both parts (-p 1 / -p 2 for one part)',
         '  aoc submit          run, then submit the next unsolved part',
         '  aoc open            open the puzzle in the browser',
+        '  aoc verify          run every solved day on input.txt and compare with accepted answers',
+        '  aoc verify -y 2024  … one year; --sync first backfills missing accepted answers (throttled)',
         '  aoc --watch         re-run on save; keys: a actual, e all examples, 1-9 one example,',
         '                      p cycle example part, r re-run, s submit (asks first), q quit',
         '  aoc help            show this help',
@@ -69,6 +71,10 @@ async function run() {
     })
     .option('force', { type: 'boolean', describe: 'Submit even if the answer looks bogus (0, known wrong)' })
     .option('files', { type: 'string', describe: 'report: comma-separated input files to run (default: all)' })
+    .option('offline', { type: 'boolean', describe: 'Never fetch or rewrite instructions/examples' })
+    .option('sync', { type: 'boolean', describe: 'verify: fetch accepted answers for days that have none stored' })
+    .option('timeout', { type: 'number', default: 60, describe: 'verify: seconds per day before giving up' })
+    .option('jobs', { alias: 'j', type: 'number', default: 6, describe: 'verify: days run in parallel' })
     .parse()
 
   // Positionals: a number is the day, `submit`/`open` are actions, anything else is the input suffix.
@@ -81,6 +87,10 @@ async function run() {
   const isReport = words.includes('report')
   if (words.includes('help')) {
     yargs(hideBin(process.argv)).showHelp()
+    return
+  }
+  if (words.includes('verify')) {
+    await verify(args.year, args.sync ?? false, args.timeout, args.jobs)
     return
   }
   const command = words.find((w) => !['submit', 'open', 'examples', 'report'].includes(w)) ?? ''
@@ -117,7 +127,7 @@ async function run() {
   }
 
   let fetchedNow = false
-  if (args.fetch || !isValidInput(readIfExists(realInputPath))) {
+  if (!args.offline && (args.fetch || !isValidInput(readIfExists(realInputPath)))) {
     const unlockAt = unlockTime(year, day)
     if (Date.now() < unlockAt.getTime() && !args.wait) {
       console.log(
@@ -132,9 +142,13 @@ async function run() {
       fetchedNow = true
     }
   }
+  // Old days have empty instructions.md in git: only sync them when no accepted answers are stored yet,
+  // so re-running a solved day doesn't rewrite its instructions or save new example files.
   const missingInstructions =
-    isValidInput(readIfExists(realInputPath)) && !readIfExists(path.join(dir, 'instructions.md'))?.trim()
-  if (fetchedNow || isSubmit || missingInstructions) {
+    isValidInput(readIfExists(realInputPath)) &&
+    !readIfExists(path.join(dir, 'instructions.md'))?.trim() &&
+    !loadStore(dir).correct[1]
+  if (!args.offline && (fetchedNow || isSubmit || missingInstructions)) {
     await syncPuzzlePage(dir, year, day)
   }
 
@@ -499,6 +513,106 @@ function watch(dir: string, initialMode: string, initialPart: number | undefined
     })
   }
   start()
+}
+
+/**
+ * Runs every day that has an input.txt in its own process (so module state, memory and hangs stay
+ * contained) and compares the results with the accepted answers. Never fetches unless --sync.
+ */
+async function verify(onlyYear: number | undefined, sync: boolean, timeoutSec: number, jobs: number) {
+  const years = fs
+    .readdirSync('.')
+    .filter((d) => /^\d{4}$/.test(d) && (onlyYear == null || Number(d) === onlyYear))
+    .sort()
+  const days = years.flatMap((y) =>
+    fs
+      .readdirSync(y)
+      .filter((d) => /^\d+$/.test(d) && fs.existsSync(path.join(y, d, 'solver.ts')))
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map((d) => ({ year: Number(y), day: d, dir: path.join(y, String(d)) })),
+  )
+
+  if (sync) {
+    const missing = days.filter((d) => isValidInput(readIfExists(path.join(d.dir, 'input.txt'))) && !loadStore(d.dir).correct[1])
+    console.log(`Fetching accepted answers for ${missing.length} days (one request every 3 s)…`)
+    for (const [i, d] of missing.entries()) {
+      if (i > 0) await sleep(3000)
+      const page = await fetchPuzzlePage(d.year, d.day, readIfExists(path.join(d.dir, 'input.txt')))
+      const store = loadStore(d.dir)
+      page.solved.forEach((answer, part) => (store.correct[part + 1] = answer))
+      saveStore(d.dir, store)
+      console.log(`  ${d.year}/${d.day}: ${page.solved.length}/2 accepted answers`)
+    }
+  }
+
+  type Outcome = { year: number; day: number; mark: string; detail: string; ms: number }
+  const runOne = (d: (typeof days)[number]) =>
+    new Promise<Outcome>((resolve) => {
+      const base = { year: d.year, day: d.day }
+      if (!isValidInput(readIfExists(path.join(d.dir, 'input.txt')))) return resolve({ ...base, mark: '·', detail: 'no input.txt', ms: 0 })
+      if (!loadStore(d.dir).correct[1]) return resolve({ ...base, mark: '·', detail: 'no accepted answers stored (try --sync)', ms: 0 })
+      const started = performance.now()
+      const child = spawn(
+        process.execPath,
+        [...process.execArgv, process.argv[1], String(d.day), '-y', String(d.year), 'report', '--files', 'input.txt', '--offline'],
+        { env: { ...process.env, AOC_VERIFY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] },
+      )
+      let out = ''
+      let err = ''
+      child.stdout!.on('data', (b) => (out += b))
+      child.stderr!.on('data', (b) => (err += b))
+      const timer = setTimeout(() => child.kill('SIGKILL'), timeoutSec * 1000)
+      child.on('close', () => {
+        clearTimeout(timer)
+        const ms = performance.now() - started
+        const line = out.split('\n').find((l) => l.startsWith('@@AOC_REPORT@@'))
+        if (!line) {
+          const timedOut = ms >= timeoutSec * 1000
+          const firstError = err.split('\n').find((l) => /Error|error/.test(l))?.trim() ?? 'crashed'
+          return resolve({ ...base, mark: timedOut ? '⏱' : '!', detail: timedOut ? `over ${timeoutSec}s` : firstError, ms })
+        }
+        const file = JSON.parse(line.slice('@@AOC_REPORT@@'.length)).files[0] as FileReport
+        if (file.error) return resolve({ ...base, mark: '!', detail: file.error.split('\n')[0], ms })
+        const checked = file.parts.filter((p) => p.expected != null)
+        if (checked.length === 0) return resolve({ ...base, mark: '–', detail: 'solver reports no result() values', ms })
+        const wrong = checked.filter((p) => p.actual !== p.expected)
+        const missingParts = Object.keys(loadStore(d.dir).correct).filter((p) => !file.parts.some((r) => r.part === p))
+        if (wrong.length) {
+          return resolve({ ...base, mark: '✖', detail: wrong.map((p) => `P${p.part} got ${p.actual}, accepted ${p.expected}`).join('; '), ms })
+        }
+        const note = missingParts.length ? ` (part ${missingParts.join(', ')} not reported)` : ''
+        resolve({ ...base, mark: '✔', detail: `${checked.length} part${checked.length > 1 ? 's' : ''}${note}`, ms })
+      })
+    })
+
+  // Run in parallel, print in order as soon as each day's predecessors are done.
+  const outcomes: Outcome[] = new Array(days.length)
+  let printed = 0
+  let next = 0
+  const printReady = () => {
+    while (printed < days.length && outcomes[printed]) {
+      const o = outcomes[printed++]
+      const time = o.ms ? `${(o.ms / 1000).toFixed(1)}s`.padStart(7) : ''.padStart(7)
+      console.log(`${o.mark} ${o.year}/${String(o.day).padEnd(2)} ${time}  ${o.detail}`)
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.max(1, jobs) }, async () => {
+      while (next < days.length) {
+        const i = next++
+        outcomes[i] = await runOne(days[i])
+        printReady()
+      }
+    }),
+  )
+
+  const count = (mark: string) => outcomes.filter((o) => o.mark === mark).length
+  console.log(
+    `\n${count('✔')} passed, ${count('✖')} wrong, ${count('!')} errors, ${count('⏱')} timeouts, ` +
+      `${count('–')} without result(), ${count('·')} not checkable`,
+  )
+  if (count('✖') + count('!') + count('⏱')) process.exitCode = 1
 }
 
 function loadStore(dir: string): AnswerStore {

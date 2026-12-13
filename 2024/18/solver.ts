@@ -1,4 +1,4 @@
-import { shortestPath } from '../../shared/shortestPath'
+import { bfs } from '../../shared/search'
 import { isExample, parseNumber, result } from '../../shared/utils'
 
 const mapWidth = isExample ? 6 : 70
@@ -8,7 +8,7 @@ const part1Index = isExample ? 12 : 1024
 export const solver: Solver = (inputStr) => {
   const bytes = inputStr.split('\n')
 
-  result(1, solve(bytes.slice(0, part1Index))[0].cost)
+  result(1, solve(bytes.slice(0, part1Index)).distance)
 
   let rangeStart = part1Index
   let rangeEnd = bytes.length
@@ -21,8 +21,7 @@ export const solver: Solver = (inputStr) => {
       break
     }
     previousCurrent = current
-    const [node] = solve(bytes.slice(0, current))
-    if (node) {
+    if (solve(bytes.slice(0, current)).target != null) {
       rangeStart = current
     } else {
       rangeEnd = current
@@ -32,19 +31,19 @@ export const solver: Solver = (inputStr) => {
 
 function solve(fallenBytesArr: string[]) {
   const fallenBytes = new Set(fallenBytesArr)
-  return shortestPath({
-    initial: stringifyCoord([0, 0]),
-    isTarget: (node) => node.point === stringifyCoord([mapWidth, mapHeight]),
-    edges: (node) => {
-      const edges: [string, number][] = []
-      const coord = parseCoord(node.point)
+  return bfs({
+    start: stringifyCoord([0, 0]),
+    isTarget: (node) => node === stringifyCoord([mapWidth, mapHeight]),
+    neighbors: (node) => {
+      const edges: string[] = []
+      const coord = parseCoord(node)
 
       directions.forEach((delta) => {
         const nextCoord = addCoords(coord, delta)
         const nextPoint = stringifyCoord(nextCoord)
 
         if (inBounds(nextCoord) && !fallenBytes.has(nextPoint)) {
-          edges.push([nextPoint, 1])
+          edges.push(nextPoint)
         }
       })
 
