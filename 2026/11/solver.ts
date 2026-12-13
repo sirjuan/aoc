@@ -27,9 +27,7 @@ function part1Eval(inputStr: string) {
 }
 
 type Comparator = '<' | '>'
-
 type Cond = { op: Comparator; y: number }
-
 type Op = {
   kind: 'add' | 'sub'
   x: number
