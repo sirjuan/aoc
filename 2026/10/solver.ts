@@ -21,7 +21,7 @@ function part1(mapStr: string) {
         const edges: [string, number][] = []
         const coord = parseCoord(node)
 
-        grid.getNeighborCoords(coord).forEach((n) => {
+        grid.getNeighborsWithCoords(coord).forEach((n) => {
           if ((n.item === '.' || n.item === 'S') && !visited.has(stringifyCoord([n.x, n.y]))) {
             edges.push([stringifyCoord([n.x, n.y]), 1])
           }
@@ -86,7 +86,7 @@ function getDistances(targets: string[], grid: Grid) {
       const item = queue.shift()!
       const [x, y] = parseCoord(item.id)
 
-      for (const n of grid.getNeighborCoords([x, y])) {
+      for (const n of grid.getNeighborsWithCoords([x, y])) {
         const nId = stringifyCoord([n.x, n.y])
         if (n.item != null && validMoves.has(n.item) && distanceMap[nId] == null) {
           queue.push({ id: nId, distance: item.distance + 1 })

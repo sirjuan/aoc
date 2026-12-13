@@ -24,7 +24,7 @@ export function shortestPath<T>({
   const targets = new Set<PathNode<T>>()
   let target = initialTarget
 
-  main: while (!queue.isEmpty()) {
+  while (!queue.isEmpty()) {
     const current = queue.pop()
 
     for (const [point, distance] of edges(current)) {

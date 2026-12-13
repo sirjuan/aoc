@@ -31,7 +31,7 @@ export function parseNumbersFromStr(str: string) {
 
 export function createArray<TData>(length: number, mapper: (index: number) => TData): TData[]
 export function createArray<TData>(length: number, data: TData): TData[]
-export function createArray<TData>(length: number, mapperOrData: unknown) {
+export function createArray<_TData>(length: number, mapperOrData: unknown) {
   return Array.from({ length }, (_, index) => (typeof mapperOrData === 'function' ? mapperOrData(index) : mapperOrData))
 }
 
@@ -265,7 +265,7 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
   const width = lines[0].length
 
   /** All tiles in one flat array, row by row: the tile at (x, y) is cells[y * width + x]. */
-  const cells: T[] = new Array(width * height)
+  const cells: T[] = Array.from({ length: width * height })
 
   lines.forEach((line, y) => {
     horizontalLines.push(line)
@@ -337,6 +337,17 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         callback(cells[y * width + x], x, y)
+      }
+    }
+  }
+
+  function findFirst(target: T) {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const item = cells[y * width + x]
+        if (item === target) {
+          return { item, x, y }
+        }
       }
     }
   }
@@ -465,8 +476,9 @@ export function parseMap<T = string>(inputStr: string, { iterator, parser = (cha
     getNeighborCount,
     getAllNeighbors,
     getAllNeighborsCount,
-    getNeighborCoords: getNeighborsWithCoords,
+    getNeighborsWithCoords,
     print,
+    findFirst,
   }
 }
 
